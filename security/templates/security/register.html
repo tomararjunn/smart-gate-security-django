@@ -1,0 +1,250 @@
+{% extends 'security/base.html' %}
+{% block title %}Register | Gate Security{% endblock %}
+
+{% block extra_css %}
+<style>
+    .reg-layout {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 25px;
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 20px;
+    }
+    @media (max-width: 768px) { .reg-layout { grid-template-columns: 1fr; } }
+
+    .reg-panel { padding: 25px; }
+    .reg-panel h2 { margin-bottom: 20px; }
+
+    video { width: 100%; border-radius: 10px; margin-bottom: 12px; }
+
+    .input-group { margin: 15px 0; }
+    .input-group label { display: block; margin-bottom: 6px; opacity: .8; font-size: .9rem; }
+    .input-group input {
+        width: 100%; padding: 12px; border: none;
+        border-radius: 8px; font-size: 1rem;
+        background: rgba(255,255,255,0.9); color: #333;
+    }
+
+    .progress-bar { background: rgba(255,255,255,.2); border-radius: 20px; height: 10px; margin: 10px 0; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 20px; background: linear-gradient(90deg, #667eea, #00ffcc); transition: width .3s; }
+
+    .msg-box {
+        padding: 12px; border-radius: 8px; margin-top: 10px;
+        font-size: .9rem; text-align: center; display: none;
+    }
+    .msg-success { background: rgba(0,255,120,.2); border: 1px solid #00ff88; }
+    .msg-error   { background: rgba(255,0,60,.2);  border: 1px solid #ff4d6d; }
+
+    .users-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .users-table th { padding: 10px; text-align: left; opacity: .7; border-bottom: 1px solid rgba(255,255,255,.2); }
+    .users-table td { padding: 10px; border-bottom: 1px solid rgba(255,255,255,.1); }
+    .delete-btn {
+        background: rgba(255,0,60,.3); border: 1px solid #ff4d6d; color: white;
+        padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: .8rem;
+    }
+    .delete-btn:hover { background: rgba(255,0,60,.5); }
+
+    .capture-preview {
+        display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0;
+    }
+    .capture-preview canvas { width: 50px; height: 50px; border-radius: 4px; border: 1px solid rgba(255,255,255,.3); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="reg-layout">
+
+    <!-- Registration Form -->
+    <div class="reg-panel glass">
+        <h2>➕ Register New Face</h2>
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas" style="display:none;" width="640" height="480"></canvas>
+
+        <div style="font-size:.85rem; opacity:.7; margin-bottom:10px;" id="captureStatus">
+            Ready to capture — 0 / 30 images
+        </div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressFill" style="width:0%"></div>
+        </div>
+        <div class="capture-preview" id="capturePreview"></div>
+
+        <div class="input-group">
+            <label>Full Name</label>
+            <input type="text" id="nameInput" placeholder="Enter full name" autocomplete="off">
+        </div>
+
+        <button class="btn btn-primary" id="captureBtn" onclick="captureImages()" style="width:100%; margin-bottom:10px;">
+            📸 Start Capture (30 images)
+        </button>
+        <button class="btn btn-secondary" id="registerBtn" onclick="registerUser()" style="width:100%; display:none;">
+            ✅ Register User
+        </button>
+
+        <div class="msg-box msg-success" id="msgSuccess"></div>
+        <div class="msg-box msg-error"   id="msgError"></div>
+    </div>
+
+    <!-- Registered Users List -->
+    <div class="reg-panel glass">
+        <h2>👥 Registered Users</h2>
+        {% if users %}
+        <table class="users-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Name</th>
+                    <th>Label</th>
+                    <th>Registered</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                <tr id="row_{{ user.id }}">
+                    <td>{{ forloop.counter }}</td>
+                    <td>{{ user.name }}</td>
+                    <td>{{ user.label }}</td>
+                    <td>{{ user.registered_at|date:"d M Y" }}</td>
+                    <td>
+                        <button class="delete-btn" onclick="deleteUser({{ user.id }}, '{{ user.name }}')">🗑 Delete</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p style="opacity:.6; text-align:center; margin-top:40px;">No users registered yet.</p>
+        {% endif %}
+
+        <div style="margin-top:20px; padding:15px; background:rgba(255,255,255,.05); border-radius:10px; font-size:.85rem;">
+            <strong>📌 Tips for best accuracy:</strong>
+            <ul style="margin-top:8px; padding-left:20px; opacity:.8;">
+                <li>Good lighting on your face</li>
+                <li>Look directly at the camera</li>
+                <li>Slightly tilt head in different directions</li>
+                <li>Avoid heavy shadows</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let capturedImages = [];
+    const TOTAL_CAPTURES = 30;
+
+    // Start webcam
+    navigator.mediaDevices.getUserMedia({ video: true })
+        .then(stream => document.getElementById('video').srcObject = stream)
+        .catch(() => alert('Camera access denied. Please allow camera permission.'));
+
+    function captureImages() {
+        const name = document.getElementById('nameInput').value.trim();
+        if (!name) { showError('Please enter a name first.'); return; }
+
+        capturedImages = [];
+        document.getElementById('capturePreview').innerHTML = '';
+        const btn = document.getElementById('captureBtn');
+        btn.disabled = true;
+        btn.textContent = '📸 Capturing...';
+
+        const video   = document.getElementById('video');
+        const canvas  = document.getElementById('canvas');
+        const ctx     = canvas.getContext('2d');
+        let count = 0;
+
+        const interval = setInterval(() => {
+            ctx.drawImage(video, 0, 0, 640, 480);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+            capturedImages.push(dataUrl);
+            count++;
+
+            // Show thumbnail
+            const thumb = document.createElement('canvas');
+            thumb.width = 50; thumb.height = 50;
+            const tc = thumb.getContext('2d');
+            tc.drawImage(canvas, 0, 0, 50, 50);
+            document.getElementById('capturePreview').appendChild(thumb);
+
+            // Update progress
+            const pct = Math.round((count / TOTAL_CAPTURES) * 100);
+            document.getElementById('progressFill').style.width = pct + '%';
+            document.getElementById('captureStatus').textContent = `Capturing — ${count} / ${TOTAL_CAPTURES} images`;
+
+            if (count >= TOTAL_CAPTURES) {
+                clearInterval(interval);
+                btn.textContent = '✅ Capture Complete';
+                document.getElementById('registerBtn').style.display = 'block';
+            }
+        }, 150);
+    }
+
+    function registerUser() {
+        const name = document.getElementById('nameInput').value.trim();
+        if (!name)              { showError('Please enter a name.'); return; }
+        if (!capturedImages.length) { showError('Please capture images first.'); return; }
+
+        const regBtn = document.getElementById('registerBtn');
+        regBtn.disabled = true;
+        regBtn.textContent = '⏳ Registering...';
+
+        fetch("{% url 'capture_register' %}", {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+            body: JSON.stringify({ name: name, images: capturedImages })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                showSuccess(data.message);
+                capturedImages = [];
+                document.getElementById('nameInput').value = '';
+                document.getElementById('captureBtn').disabled = false;
+                document.getElementById('captureBtn').textContent = '📸 Start Capture (30 images)';
+                document.getElementById('registerBtn').style.display = 'none';
+                document.getElementById('progressFill').style.width = '0%';
+                document.getElementById('captureStatus').textContent = 'Ready to capture — 0 / 30 images';
+                document.getElementById('capturePreview').innerHTML = '';
+                setTimeout(() => location.reload(), 2000);
+            } else {
+                showError(data.error || 'Registration failed.');
+                regBtn.disabled = false;
+                regBtn.textContent = '✅ Register User';
+            }
+        })
+        .catch(() => { showError('Server error. Try again.'); regBtn.disabled = false; });
+    }
+
+    function deleteUser(userId, name) {
+        if (!confirm(`Delete user "${name}"? This cannot be undone.`)) return;
+        fetch(`/delete_user/${userId}/`, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': getCookie('csrftoken') }
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                document.getElementById(`row_${userId}`).remove();
+            } else { alert('Delete failed.'); }
+        });
+    }
+
+    function showSuccess(msg) {
+        const el = document.getElementById('msgSuccess');
+        el.textContent = '✅ ' + msg; el.style.display = 'block';
+        document.getElementById('msgError').style.display = 'none';
+    }
+    function showError(msg) {
+        const el = document.getElementById('msgError');
+        el.textContent = '❌ ' + msg; el.style.display = 'block';
+        document.getElementById('msgSuccess').style.display = 'none';
+    }
+
+    function getCookie(name) {
+        let v = document.cookie.match('(^|;) ?' + name + '=([^;]*)(;|$)');
+        return v ? v[2] : null;
+    }
+</script>
+{% endblock %}

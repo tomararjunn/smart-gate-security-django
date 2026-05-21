@@ -1,0 +1,126 @@
+{% extends 'security/base.html' %}
+{% block title %}Access Logs | Gate Security{% endblock %}
+
+{% block extra_css %}
+<style>
+    .logs-wrapper { max-width: 1000px; margin: 0 auto; padding: 20px; }
+    .logs-panel { padding: 25px; }
+    .logs-panel h2 { margin-bottom: 20px; }
+
+    .filter-bar { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .filter-btn {
+        padding: 7px 16px; border-radius: 20px; cursor: pointer;
+        border: 1px solid rgba(255,255,255,.4); background: transparent;
+        color: white; font-size: .85rem; transition: .2s;
+    }
+    .filter-btn.active, .filter-btn:hover { background: rgba(255,255,255,.2); }
+
+    .logs-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .logs-table th {
+        padding: 12px; text-align: left; opacity: .7;
+        border-bottom: 2px solid rgba(255,255,255,.2);
+    }
+    .logs-table td { padding: 11px 12px; border-bottom: 1px solid rgba(255,255,255,.08); }
+    .logs-table tr:hover { background: rgba(255,255,255,.05); }
+
+    .badge {
+        padding: 4px 10px; border-radius: 20px; font-size: .8rem; font-weight: 600;
+    }
+    .badge-granted { background: rgba(0,255,120,0.2); color: #00ff88; }
+    .badge-denied  { background: rgba(255,0,60,0.2);  color: #ff4d6d; }
+    .badge-verify  { background: rgba(255,165,0,0.2); color: #ffaa00; }
+
+    .empty-state { text-align: center; padding: 60px; opacity: .6; }
+
+    .summary-row { display: flex; gap: 15px; margin-bottom: 20px; flex-wrap: wrap; }
+    .summary-card {
+        flex: 1; min-width: 140px; padding: 14px; border-radius: 10px;
+        text-align: center; background: rgba(255,255,255,.08);
+    }
+    .summary-card h3 { font-size: 1.8rem; font-weight: 700; }
+    .summary-card p { font-size: .8rem; opacity: .7; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="logs-wrapper">
+    <div class="logs-panel glass">
+        <h2>📋 Access Logs</h2>
+
+        <!-- Summary -->
+        <div class="summary-row">
+            <div class="summary-card">
+                <h3>{{ logs|length }}</h3>
+                <p>Shown (last 200)</p>
+            </div>
+            <div class="summary-card" style="color:#00ff88;">
+                <h3>{{ granted_count }}</h3>
+                <p>Total Granted</p>
+            </div>
+            <div class="summary-card" style="color:#ff4d6d;">
+                <h3>{{ denied_count }}</h3>
+                <p>Total Denied</p>
+            </div>
+        </div>
+
+        <!-- Filter buttons -->
+        <div class="filter-bar">
+            <button class="filter-btn active" onclick="filterLogs('all', this)">All</button>
+            <button class="filter-btn" onclick="filterLogs('granted', this)">✅ Granted</button>
+            <button class="filter-btn" onclick="filterLogs('denied', this)">🚫 Denied</button>
+            <button class="filter-btn" onclick="filterLogs('verify', this)">⚠️ Verify</button>
+        </div>
+
+        {% if logs %}
+        <table class="logs-table" id="logsTable">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>User</th>
+                    <th>Status</th>
+                    <th>Confidence</th>
+                    <th>Date & Time</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr data-status="{{ log.status|lower }}">
+                    <td>{{ forloop.counter }}</td>
+                    <td><strong>{{ log.user_name }}</strong></td>
+                    <td>
+                        {% if log.status == 'GRANTED' %}
+                            <span class="badge badge-granted">✅ GRANTED</span>
+                        {% elif log.status == 'DENIED' %}
+                            <span class="badge badge-denied">🚫 DENIED</span>
+                        {% else %}
+                            <span class="badge badge-verify">⚠️ VERIFY</span>
+                        {% endif %}
+                    </td>
+                    <td>{% if log.confidence %}{{ log.confidence }}%{% else %}—{% endif %}</td>
+                    <td>{{ log.timestamp|date:"d M Y H:i:s" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state">
+            <p style="font-size:3rem;">📭</p>
+            <p>No access logs yet. Start the Live Scan to generate logs.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function filterLogs(type, btn) {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        document.querySelectorAll('#logsTable tbody tr').forEach(row => {
+            row.style.display = (type === 'all' || row.dataset.status === type) ? '' : 'none';
+        });
+    }
+</script>
+{% endblock %}

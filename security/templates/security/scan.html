@@ -1,0 +1,210 @@
+{% extends 'security/base.html' %}
+{% block title %}Live Scan | Gate Security{% endblock %}
+
+{% block extra_css %}
+<style>
+    .scan-layout {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 20px;
+        padding: 20px;
+        max-width: 1100px;
+        margin: 0 auto;
+    }
+    @media (max-width: 768px) { .scan-layout { grid-template-columns: 1fr; } }
+
+    .camera-panel { padding: 20px; }
+    .camera-panel h2 { margin-bottom: 15px; }
+
+    .camera-wrapper { position: relative; border-radius: 12px; overflow: hidden; }
+    .camera-feed { width: 100%; border-radius: 12px; display: block; }
+
+    .live-badge {
+        position: absolute; top: 12px; left: 12px;
+        background: rgba(0,0,0,0.6); padding: 4px 10px;
+        border-radius: 20px; font-size: .8rem; display: flex; align-items: center; gap: 6px;
+    }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff4d6d; animation: blink 1s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    .scan-line {
+        position: absolute; width: 100%; height: 2px;
+        background: linear-gradient(90deg, transparent, #00ffcc, transparent);
+        animation: scanMove 2.5s infinite ease-in-out;
+        pointer-events: none;
+    }
+    @keyframes scanMove { 0%{top:0%} 50%{top:95%} 100%{top:0%} }
+
+    .overlay-info {
+        position: absolute; bottom: 12px; right: 12px;
+        background: rgba(0,0,0,0.65); border-radius: 10px;
+        padding: 8px 14px; font-size: .85rem; text-align: right;
+    }
+
+    .status-box {
+        margin-top: 16px; padding: 16px; border-radius: 12px;
+        text-align: center; font-weight: 600; font-size: 1.1rem;
+        transition: all .4s;
+    }
+    .status-scanning { background: rgba(0,200,255,0.15); border: 1px solid #00cfff; }
+    .status-granted  { background: rgba(0,255,120,0.2);  border: 1px solid #00ff88; box-shadow: 0 0 20px rgba(0,255,120,.4); animation: pulse .6s ease; }
+    .status-denied   { background: rgba(255,0,60,0.2);   border: 1px solid #ff4d6d; box-shadow: 0 0 20px rgba(255,0,60,.4); animation: shake .4s; }
+    .status-verify   { background: rgba(255,165,0,0.2);  border: 1px solid #ffaa00; }
+
+    @keyframes pulse { 0%{transform:scale(.97)} 100%{transform:scale(1)} }
+    @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+
+    /* Side panel */
+    .info-panel { padding: 20px; }
+    .info-panel h3 { margin-bottom: 20px; font-size: 1.1rem; }
+    .stat-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.1); font-size: .95rem; }
+    .stat-val { font-weight: 600; color: #00ffcc; }
+
+    .conf-bar { background: rgba(255,255,255,.2); border-radius: 20px; height: 8px; margin-top: 5px; overflow: hidden; }
+    .conf-fill { height: 100%; border-radius: 20px; background: linear-gradient(90deg,#667eea,#00ffcc); transition: width .5s; }
+
+    .no-camera {
+        background: rgba(0,0,0,0.4); border-radius: 12px; padding: 60px 20px;
+        text-align: center; opacity: .7;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="scan-layout">
+
+    <!-- Camera Panel -->
+    <div class="camera-panel glass">
+        <h2>📹 Live Camera Feed</h2>
+
+        <div class="camera-wrapper" id="cameraWrapper">
+            <img src="{% url 'video_feed' %}" class="camera-feed" id="videoFeed"
+                 onerror="handleCameraError()"
+                 onload="document.getElementById('noCamera').style.display='none'">
+
+            <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+            <div class="scan-line"></div>
+
+            <div class="overlay-info" id="overlayInfo" style="display:none;">
+                <div id="overlayName" style="color:#00ffcc; font-weight:600;"></div>
+                <div id="overlayConf" style="opacity:.8;"></div>
+            </div>
+
+            <div class="no-camera" id="noCamera" style="display:none;">
+                <p>📷 Camera not available</p>
+                <small>Check camera connection and refresh</small>
+            </div>
+        </div>
+
+        <div class="status-box status-scanning" id="statusBox">
+            🔍 Scanning for faces...
+        </div>
+    </div>
+
+    <!-- Info Panel -->
+    <div class="info-panel glass">
+        <h3>⚡ Recognition Info</h3>
+
+        <div class="stat-row">
+            <span>Status</span>
+            <span class="stat-val" id="statusText">SCANNING</span>
+        </div>
+        <div class="stat-row">
+            <span>User</span>
+            <span class="stat-val" id="userName">—</span>
+        </div>
+        <div class="stat-row">
+            <span>Confidence</span>
+            <span class="stat-val" id="confText">0%</span>
+        </div>
+        <div class="conf-bar" style="margin-top:8px;">
+            <div class="conf-fill" id="confBar" style="width:0%"></div>
+        </div>
+        <div class="stat-row" style="margin-top:10px;">
+            <span>Faces Detected</span>
+            <span class="stat-val" id="faceCount">0</span>
+        </div>
+        <div class="stat-row">
+            <span>Time</span>
+            <span class="stat-val" id="timeText">—</span>
+        </div>
+
+        <div style="margin-top:30px; text-align:center;">
+            <a href="{% url 'register' %}" class="btn btn-secondary" style="width:100%; text-align:center;">➕ Register New User</a>
+        </div>
+        <div style="margin-top:10px; text-align:center;">
+            <a href="{% url 'logs' %}" class="btn btn-secondary" style="width:100%; text-align:center; margin-top:8px;">📋 View Access Logs</a>
+        </div>
+
+        <div style="margin-top:30px; padding:15px; background:rgba(255,255,255,.05); border-radius:10px; font-size:.8rem; opacity:.8;">
+            <strong>Confidence Thresholds:</strong><br>
+            🟢 ≥ 85% → Access Granted<br>
+            🟡 60–84% → Verify Required<br>
+            🔴 &lt; 60% → Access Denied
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function handleCameraError() {
+        document.getElementById('noCamera').style.display = 'block';
+        document.getElementById('videoFeed').style.display = 'none';
+    }
+
+    function updateStatus(data) {
+        const box       = document.getElementById('statusBox');
+        const statusTxt = document.getElementById('statusText');
+        const userName  = document.getElementById('userName');
+        const confText  = document.getElementById('confText');
+        const confBar   = document.getElementById('confBar');
+        const faceCount = document.getElementById('faceCount');
+        const timeText  = document.getElementById('timeText');
+        const overlay   = document.getElementById('overlayInfo');
+
+        faceCount.textContent = data.faces || 0;
+        timeText.textContent  = data.timestamp || '—';
+
+        const conf = data.confidence || 0;
+        confText.textContent = conf + '%';
+        confBar.style.width  = conf + '%';
+
+        box.className = 'status-box ';
+        if (data.status === 'GRANTED') {
+            box.className += 'status-granted';
+            box.innerHTML  = '✅ Gate Open — Welcome ' + (data.name || 'User');
+            statusTxt.textContent = 'GRANTED';
+            userName.textContent  = data.name || '—';
+            overlay.style.display = 'block';
+            document.getElementById('overlayName').textContent = data.name;
+            document.getElementById('overlayConf').textContent = conf + '% match';
+        } else if (data.status === 'DENIED') {
+            box.className += 'status-denied';
+            box.innerHTML  = '🚫 Access Denied';
+            statusTxt.textContent = 'DENIED';
+            userName.textContent  = 'Unknown';
+            overlay.style.display = 'none';
+        } else if (data.status === 'VERIFY') {
+            box.className += 'status-verify';
+            box.innerHTML  = '⚠️ Verification Required — ' + (data.name || '');
+            statusTxt.textContent = 'VERIFY';
+            userName.textContent  = data.name || '—';
+        } else {
+            box.className += 'status-scanning';
+            box.innerHTML  = '🔍 Scanning for faces...';
+            statusTxt.textContent = 'SCANNING';
+            userName.textContent  = '—';
+            overlay.style.display = 'none';
+        }
+    }
+
+    // Poll status every 800ms
+    setInterval(() => {
+        fetch("{% url 'status' %}")
+            .then(r => r.json())
+            .then(updateStatus)
+            .catch(() => {});
+    }, 800);
+</script>
+{% endblock %}

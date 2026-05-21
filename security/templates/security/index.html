@@ -1,0 +1,148 @@
+{% extends 'security/base.html' %}
+{% block title %}Home | Gate Security{% endblock %}
+
+{% block extra_css %}
+<style>
+    .hero { text-align: center; padding: 50px 20px 30px; }
+    .hero h1 { font-size: 2.4rem; font-weight: 700; }
+    .hero p { opacity: .8; margin-top: 8px; font-size: 1.1rem; }
+    .hero-icon { font-size: 5rem; margin: 20px 0; }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 20px; margin: 30px auto; max-width: 700px;
+    }
+    .stat-card { padding: 24px; text-align: center; }
+    .stat-card h2 { font-size: 2.4rem; font-weight: 700; }
+    .stat-card p { opacity: .8; margin-top: 4px; }
+
+    .buttons { display: flex; gap: 15px; justify-content: center; margin: 30px 0; flex-wrap: wrap; }
+
+    .features-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 20px; margin: 40px 0;
+    }
+    .feature-card { padding: 24px; text-align: center; }
+    .feature-icon { font-size: 2.5rem; margin-bottom: 12px; }
+    .feature-card h3 { margin-bottom: 8px; }
+    .feature-card p { opacity: .75; font-size: .9rem; }
+
+    .steps { text-align: center; margin: 50px 0; }
+    .steps h2 { margin-bottom: 30px; font-size: 1.5rem; }
+    .step-list { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; }
+    .step { background: rgba(255,255,255,0.08); border-radius: 12px; padding: 20px 30px; }
+    .step span { font-size: 1.8rem; font-weight: 700; color: #00ffcc; }
+
+    .recent-logs { margin: 40px 0; }
+    .log-item {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.1);
+        font-size: .9rem;
+    }
+    .badge {
+        padding: 4px 10px; border-radius: 20px; font-size: .8rem; font-weight: 600;
+    }
+    .badge-granted { background: rgba(0,255,120,0.25); color: #00ff88; }
+    .badge-denied  { background: rgba(255,0,60,0.25);  color: #ff4d6d; }
+    .badge-verify  { background: rgba(255,165,0,0.25); color: #ffaa00; }
+
+    .footer { text-align: center; opacity: .6; font-size: .8rem; padding: 30px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+
+    <div class="hero">
+        <div class="hero-icon">⭐</div>
+        <h1>Smart Door Face Unlock System</h1>
+        <p>AI-powered secure access control — powered by Django & OpenCV</p>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+        <div class="stat-card glass">
+            <h2>{{ total_users }}</h2>
+            <p>Registered Users</p>
+        </div>
+        <div class="stat-card glass">
+            <h2 style="color:#00ff88;">{{ granted_count }}</h2>
+            <p>Access Granted</p>
+        </div>
+        <div class="stat-card glass">
+            <h2 style="color:#ff4d6d;">{{ denied_count }}</h2>
+            <p>Access Denied</p>
+        </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="buttons">
+        <a href="{% url 'scan' %}" class="btn btn-primary">🎥 Start Live Scan</a>
+        <a href="{% url 'register' %}" class="btn btn-secondary">➕ Register Face</a>
+        <a href="{% url 'logs' %}" class="btn btn-secondary">📋 View Logs</a>
+    </div>
+
+    <!-- Features -->
+    <div class="features-grid">
+        <div class="feature-card glass">
+            <div class="feature-icon">🔍</div>
+            <h3>Face Recognition</h3>
+            <p>LBPH algorithm verifies identity instantly via OpenCV</p>
+        </div>
+        <div class="feature-card glass">
+            <div class="feature-icon">🔓</div>
+            <h3>Auto Door Unlock</h3>
+            <p>Automatic access granted on successful face match</p>
+        </div>
+        <div class="feature-card glass">
+            <div class="feature-icon">📊</div>
+            <h3>Access Logs</h3>
+            <p>All events stored in Django database with timestamps</p>
+        </div>
+        <div class="feature-card glass">
+            <div class="feature-icon">⚙️</div>
+            <h3>Django Admin</h3>
+            <p>Manage users and logs at <strong>/admin</strong></p>
+        </div>
+    </div>
+
+    <!-- How it works -->
+    <div class="steps glass" style="padding:30px;">
+        <h2>How It Works</h2>
+        <div class="step-list">
+            <div class="step"><span>1</span><p>Scan Face</p><small>Camera captures your face</small></div>
+            <div class="step"><span>2</span><p>AI Verify</p><small>LBPH matches with database</small></div>
+            <div class="step"><span>3</span><p>Unlock Gate</p><small>Access granted instantly</small></div>
+        </div>
+    </div>
+
+    <!-- Recent Logs -->
+    {% if recent_logs %}
+    <div class="recent-logs glass" style="padding:20px; margin-top:30px;">
+        <h3 style="margin-bottom:15px;">Recent Activity</h3>
+        {% for log in recent_logs %}
+        <div class="log-item">
+            <span>{{ log.user_name }}</span>
+            <span>
+                {% if log.status == 'GRANTED' %}
+                    <span class="badge badge-granted">✅ GRANTED{% if log.confidence %} {{ log.confidence }}%{% endif %}</span>
+                {% elif log.status == 'DENIED' %}
+                    <span class="badge badge-denied">🚫 DENIED</span>
+                {% else %}
+                    <span class="badge badge-verify">⚠️ VERIFY</span>
+                {% endif %}
+            </span>
+            <span style="opacity:.6; font-size:.8rem;">{{ log.timestamp|date:"d M Y H:i:s" }}</span>
+        </div>
+        {% endfor %}
+        <div style="text-align:center; margin-top:15px;">
+            <a href="{% url 'logs' %}" class="btn btn-secondary" style="font-size:.85rem; padding:8px 20px;">View All Logs</a>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="footer">Gate Security System &middot; Django + OpenCV + LBPH &middot; NIET Greater Noida</div>
+</div>
+{% endblock %}
